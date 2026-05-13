@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minesweeper 2</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Orbitron',monospace;background:black;color:#00ffcc;text-align:center}
+h1{font-size:52px;font-weight:900;text-shadow:0 0 15px currentColor;margin:8px 0}
+.toprow{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}
+.controls{display:flex;gap:10px}
+button{font-family:inherit;border:2px solid currentColor;background:black;color:currentColor;padding:8px 12px;cursor:pointer}
+.scores{display:flex;justify-content:center;gap:12px;padding:6px}
+.team{border:2px solid currentColor;padding:10px;border-radius:8px;min-width:200px}
+.team.active{background:rgba(255,255,255,0.08);box-shadow:0 0 10px currentColor}
+.team input{width:70px;text-align:center;font-family:inherit}
+.board-wrapper{width:95vw;height:70vh;margin:auto;display:flex;flex-direction:column}
+.labels{display:grid;grid-template-columns:50px repeat(7,1fr)}
+.labels div{font-size:22px;font-weight:900}
+.grid{display:grid;grid-template-columns:50px repeat(7,1fr);gap:8px;flex-grow:1}
+.cell-label{display:flex;justify-content:center;align-items:center;font-size:22px;font-weight:900}
+.card{background:#001f3f;border:2px solid currentColor;border-radius:6px;display:flex;justify-content:center;align-items:center;cursor:pointer;font-size:36px}
+.overlay{position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.95);display:flex;justify-content:center;align-items:center;z-index:10}
+.popup{font-size:34px;font-weight:900;max-width:1000px}
+</style>
+</head>
+<body>
+<div class="toprow">
+<h1 id="title">Minesweeper 2</h1>
+<div class="controls">
+<button onclick="prevBoard()">⬅️</button>
+<button onclick="nextBoard()">➡️</button>
+<button onclick="resetAll()">🔄 Reset</button>
+<button onclick="toggleFullscreen()">Fullscreen</button>
+</div>
+</div>
+<div class="scores" id="teams"></div>
+<div class="board-wrapper">
+<div class="labels"><div></div><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div></div>
+<div class="grid" id="board"></div>
+</div>
+<script>
+const clickSound=new Audio("https://www.soundjay.com/button/sounds/button-09.mp3");
+const bombSound=new Audio("https://www.soundjay.com/explosion/sounds/explosion-01.mp3");
+const powerSound=new Audio("https://www.soundjay.com/button/sounds/button-4.mp3");
+
+const themes=["#00ff00","#ff0033"];
+let currentSet=0;
+let currentTeam=0;
+
+let teams=[
+{name:"Team 1",hearts:0,shields:0,steals:0},
+{name:"Team 2",hearts:0,shields:0,steals:0},
+{name:"Team 3",hearts:0,shields:0,steals:0},
+{name:"Team 4",hearts:0,shields:0,steals:0}
+];
+
+function applyTheme(){
+  document.body.style.color=themes[currentSet];
+  document.getElementById("title").style.color=themes[currentSet];
+}
+
+function renderTeams(){
+const c=document.getElementById("teams");c.innerHTML="";
+teams.forEach((t,i)=>{
+let d=document.createElement("div");
+d.className="team"+(i===currentTeam?" active":"");
+d.innerHTML=`<input value="${t.name}" onchange="teams[${i}].name=this.value"><br>
+❤️ <input type='number' value='${t.hearts}' onchange="teams[${i}].hearts=this.value">
+🛡️ <input type='number' value='${t.shields}' onchange="teams[${i}].shields=this.value">
+S <input type='number' value='${t.steals}' onchange="teams[${i}].steals=this.value">`;
+c.appendChild(d);
+});
+}
+
+function nextTurn(){currentTeam=(currentTeam+1)%4;renderTeams();}
+
+function generateSymbols(set){
+let pool=[];
+if(set===0){
+pool.push(...Array(14).fill("💖"));
+pool.push(...Array(3).fill("💞"));
+pool.push(...Array(6).fill("🛡️"));
+pool.push(...Array(10).fill("💣"));
+pool.push(...Array(2).fill("💣💣"));
+pool.push("☢️");
+pool.push(...Array(4).fill("🪢"));
+pool.push(...Array(2).fill("x2"));
+}else{
+pool.push(...Array(13).fill("💖"));
+pool.push(...Array(3).fill("💞"));
+pool.push(...Array(6).fill("🛡️"));
+pool.push(...Array(10).fill("💣"));
+pool.push(...Array(3).fill("💣💣"));
+pool.push(...Array(2).fill("☢️"));
+pool.push(...Array(3).fill("🪢"));
+pool.push(...Array(2).fill("x2"));
+}
+return pool.sort(()=>Math.random()-0.5);
+}
+
+const set1=[
+"What are the 3 particles in an atom?||Protons, neutrons, and electrons",
+"These elements are all found in the same phase of matter.||The noble gases",
+"What are the 4 phases of matter?||Solids, liquids, gases, and plasma",
+"What is the name of this compound: SO2?||Sulfur dioxide",
+"How many atoms are in this compound: Ca (HCO3)2?||11",
+"In which type of matter are molecules moving around the most?||Gases",
+"Is explosiveness a physical or chemical property?||Chemical property",
+"Is water a polar or nonpolar molecule?||Polar",
+"Name one polyatomic ion:||Carbonate, chlorate, phosphate, bicarbonate, etc.",
+"Is this compound ionic or covalent: MgCl2||Ionic",
+"The outermost electron energy level around atoms is called the ________ ____.||Valence shell",
+"2Gra + 1Cho + 1 Mar = 1 smore. You have 22 Gra, 13 Cho, and 71Mar. How many S'mores can you make? What is the limiting reactant?||11, and Gra",
+"Isotopes are atoms of the same element with different numbers of _________.||Neutrons",
+"What is the molecular geometry of water?||Bent",
+"What is the Vant Hoff factor CO2?||1",
+"The thing that’s dissolving is called the _______, while the thing getting dissolved is called the ___________.||Solvent, Solute",
+"What is the weakest intermolecular force?||Dispersion forces",
+"True or false: Colligative properties only depend on the number of particles and not their identity.||True",
+"Name one colligative property.||Boiling point elevation",
+"True or False: Moles per liter is molality, while moles per kilogram is molarity.||False",
+"True or False: Gases always fill the space they are contained in.||True",
+"Which is better for melting ice on roads: CaF2, SH2, or NaCl?||CaF2",
+"True or false: Energy can be created but not destroyed.||False",
+"Something that lowers the activation energy of a reaction is called a ___________.||Catalyst",
+"The chemicals to the left and right of a chemical equation are called the __________ and _________.||Reactants and products",
+"__________ reactions release energy, while __________ absorb energy.||Exothermic and endothermic",
+"True or false: Weaker chemical bonds lead to lower activation energies in reactions.||True",
+"Acids are a proton _____ while bases are a proton_________.||Donor, acceptor",
+"How many times stronger is an acid with a pH of 2 than a pH of 5?||1000",
+"What is the name of this chemical: HF?||Hydrofluoric acid",
+"True or false: Acids can also be measured by pOH.||True",
+"Is water an acid or a base?||Both",
+"Organic molecules contain this element:||Carbon",
+"What are the four main classes of macromolecules in biochemistry?||Carbohydrates, lipids, nucleic acids, and proteins",
+"Density, color, and hardness are all examples of ________ properties.||Physical",
+"215K is _____ degrees celcius?||-58C",
+"Milk is an example of a homogeneous or heterogeneous mixture?||Homogeneous",
+"Name three groups of elements on the periodic table.||Metals, non-metals, metalloids",
+"True or False: Elements in the first column of the periodic table generally have a Charge of +1.||True",
+"What is the molecular formula of Dinitrogen pentoxide?||N2O5",
+"Chains of monomers make a _______.||Polymer",
+"What is your favorite color?||: )"
+];
+
+const set2=[
+"What is Avogadro's number?||8.02 x 10^23",
+"Fill in the blank: Atomic _______ Spectrum.||Emission",
+"What is the name of this compound: FeCl2?||Iron (II) chloride",
+"Balance this equation: CH4 + Cl2 → CCl4 + HCl||1,4,1,4",
+"Is viscosity a physical or chemical property?||Physical property",
+"What is happening to a substance when the heating curve is sloped?||It is changing phases",
+"Which element is more electronegative: C, Ne, or Cl?||Cl",
+"What is the density of a substance that is 45g and takes up 0.8 cm3 of space?||56.25 g/cm3",
+"How many moles of NaCl are in 10g of NaCl?||0.171 mol",
+"True or False: Two different elements can emit and absorb the exact same set of wavelengths of light.||False",
+"What is the difference between an empirical and molecular formula?||Empirical=ratios, molecular=real numbers",
+"If you start with 40mol of uranium, and in 5 days you have 10mol, what is the half-life of uranium?||2.5 days",
+"What are the 3 main types of ionizing radiation?||alpha, beta, gamma",
+"This famous scientist discovered radium and is the namesake for two other elements.||Marie Curie",
+"If the difference in electronegativity between two atoms is greater than 1.8, they will form a(n) _______ bond.||Ionic",
+"What is the electron geometry of water?||Tetrahedral",
+"For gases, as temperature goes up, solubility increases or decreases?||Decreases",
+"A solution that has more solute than what's normally possible under normal conditions is called_____________.||Supersaturated",
+"What is the strongest intermolecular force?||Hydrogen bonding",
+"What is the pressure exerted by 0.05 moles of a gas at 350K in a 5L container?||29 atm",
+"What is the specific heat of this substance if 10mol absorbs 15,000J and warms up by 40C?||3.75J/molC",
+"True or False: Synthesis reactions are usually endothermic.||True",
+"In an exothermic reaction, which has more potential energy, the reactants or the products?||Reactants",
+"How much water should you add to 0.5 liters of a 1.4 molal solution of HCl to get a 0.6 molal solution?||0.67",
+"What is my favorite color?||Blue",
+"“Handed” molecules in chemistry are referred as:||Chiral",
+"This class of macromolecules’ main job is to store information:||Nucleic acids",
+"True or false: Enzymes are inefficient catalysts.||False",
+"What is the name of this molecule: C6H12O6?||Glucose",
+"If protons and neutrons both weigh 1 amu, why are atomic masses not whole numbers?||Isotopes",
+"True or False: Electrons have negligible mass.||True",
+"What is the pH of a solution that has a pOH of 8?||6",
+"True or False: pH means percent hydrogen.||False",
+"Describe the plum pudding model of an atom.||Protons are randomly distributed like raisins in a pudding of electrons",
+"What is the net charge of an atom with 54 protons, 50 neutrons, and 56 electrons?||-2",
+"True or False: There can be solid and gaseous solutions.||True",
+"Bases taste _______.||Bitter",
+"How many nanograms are in a gram?||1 billion",
+"Describe how the molecular structure of soap molecules allows soap to emulsify nonpolar oil into polar water.||Polar head sticks to water, non-polar tail sticks to oil",
+"These molecules are assembled in long strands to make proteins.||Amino acids",
+"Organic molecules that are made up of chains of carbons and saturated with hydrogens, are called _________.||Alkanes",
+"What is 1 reason that carbon is essential for the chemistry of life?||4 bonds"
+];
+
+let combinedSets=[[],[]];
+let symbolSets=[[],[]];
+let board=document.getElementById("board");
+
+function renderTeams(){
+const c=document.getElementById("teams");c.innerHTML="";
+teams.forEach((t,i)=>{
+let d=document.createElement("div");
+d.className="team"+(i===currentTeam?" active":"");
+d.innerHTML=`<input value="${t.name}" onchange="teams[${i}].name=this.value"><br>
+❤️ <input type='number' value='${t.hearts}' onchange="teams[${i}].hearts=this.value">
+🛡️ <input type='number' value='${t.shields}' onchange="teams[${i}].shields=this.value">
+S <input type='number' value='${t.steals}' onchange="teams[${i}].steals=this.value">`;
+c.appendChild(d);
+});
+}
+
+function nextTurn(){currentTeam=(currentTeam+1)%4;renderTeams();}
+
+function generateSymbols(set){
+let pool=[];
+if(set===0){
+pool.push(...Array(14).fill("💖"));
+pool.push(...Array(3).fill("💞"));
+pool.push(...Array(6).fill("🛡️"));
+pool.push(...Array(10).fill("💣"));
+pool.push(...Array(2).fill("💣💣"));
+pool.push("☢️");
+pool.push(...Array(4).fill("🪢"));
+pool.push(...Array(2).fill("x2"));
+}else{
+pool.push(...Array(13).fill("💖"));
+pool.push(...Array(3).fill("💞"));
+pool.push(...Array(6).fill("🛡️"));
+pool.push(...Array(10).fill("💣"));
+pool.push(...Array(3).fill("💣💣"));
+pool.push(...Array(2).fill("☢️"));
+pool.push(...Array(3).fill("🪢"));
+pool.push(...Array(2).fill("x2"));
+}
+return pool.sort(()=>Math.random()-0.5);
+}
+
+function showOverlay(text,cb){
+const o=document.createElement("div");o.className="overlay";
+const b=document.createElement("div");b.className="popup";b.textContent=text;
+o.appendChild(b);document.body.appendChild(o);
+o.onclick=()=>{document.body.removeChild(o);if(cb)cb();};
+}
+
+function createBoard(){
+board.innerHTML="";
+let data=combinedSets[currentSet];
+let symbols=symbolSets[currentSet];
+let i=0;
+for(let r=0;r<6;r++){
+let l=document.createElement("div");l.className="cell-label";
+l.textContent=String.fromCharCode(65+r);
+board.appendChild(l);
+for(let c=0;c<7;c++){
+let card=document.createElement("div");card.className="card";
+card.textContent="⚛️";
+let used=false;
+let [q,a]=data[i].split("||");
+let icon=symbols[i];
+card.onclick=()=>{
+if(used)return;
+clickSound.play();
+showOverlay(q,()=>{
+showOverlay(a+" "+icon,()=>{
+card.textContent=icon;
+used=true;
+nextTurn();
+});
+});
+};
+board.appendChild(card);
+i++;
+}
+}
+applyTheme();
+}
+
+function nextBoard(){if(currentSet<1){currentSet++;createBoard();renderTeams();applyTheme();}}
+function prevBoard(){if(currentSet>0){currentSet--;createBoard();renderTeams();applyTheme();}}
+
+function resetAll(){
+teams.forEach(t=>{t.hearts=0;t.shields=0;t.steals=0});
+currentTeam=0;
+combinedSets[0]=[...set1].sort(()=>Math.random()-0.5);
+combinedSets[1]=[...set2].sort(()=>Math.random()-0.5);
+symbolSets[0]=generateSymbols(0);
+symbolSets[1]=generateSymbols(1);
+renderTeams();createBoard();applyTheme();}
+
+function toggleFullscreen(){if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}
+
+resetAll();
+</script>
+</body>
+</html>
